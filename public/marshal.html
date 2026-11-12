@@ -34,7 +34,7 @@ body::after{content:"";position:fixed;inset:0;background:linear-gradient(135deg,
 .marshal-link{color:var(--teal-dark);font-size:0.9rem;cursor:pointer;text-decoration:none;opacity:0.85;transition:opacity 0.2s}
 .marshal-link:hover{opacity:1}
 .welcome-badge{display:inline-flex;align-items:center;gap:0.5rem;background:#fff7ed;border:1px solid #fed7aa;border-radius:20px;padding:0.4rem 1rem;font-size:0.8rem;color:#c2410c;margin-bottom:1.5rem}
-.powered{position:absolute;bottom:1.5rem;color:var(--muted);font-size:0.75rem;text-align:center}
+.powered{position:absolute;left:0;right:0;bottom:1.5rem;width:100%;color:var(--muted);font-size:0.75rem;text-align:center}
 
 /* MARSHAL LOGIN */
 #marshalLogin{position:fixed;inset:0;background:rgba(244,245,247,0.96);display:none;align-items:center;justify-content:center;z-index:300;padding:1rem}
@@ -131,7 +131,7 @@ main.shell{padding:1.5rem;max-width:780px;margin:0 auto}
   <button class="welcome-btn" onclick="startRegistration()">Register My Trip &nbsp;<i class="fas fa-arrow-right"></i></button>
   <div class="welcome-divider"><span>MARSHAL ACCESS</span></div>
   <a class="marshal-link" onclick="showMarshalLogin()"><i class="fas fa-shield-alt"></i> &nbsp;Marshal Sign In</a>
-  <p class="powered">Powered by ULDTS &bull; Digital Transport Solutions</p>
+  <p class="powered">Powered by Sataxiconnect&copy;</p>
 </div>
 
 <!-- MARSHAL LOGIN -->
@@ -165,6 +165,7 @@ main.shell{padding:1.5rem;max-width:780px;margin:0 auto}
   <main class="shell">
     <div id="queueArea"><div class="card p-6"><p style="color:var(--muted);">Loading...</p></div></div>
     <div id="bookingsArea"></div>
+    <p class="sx-copy" style="text-align:center;color:var(--muted);font-size:.72rem;letter-spacing:.12em;margin:2rem 0 1rem">Powered by Sataxiconnect&copy;</p>
   </main>
 </div>
 
@@ -429,7 +430,7 @@ function marshalLogout(){
 async function loadRefData(){
   const[vRes,rRes,dRes]=await Promise.all([
     window.sb.from('uldts_vehicles').select('id,plate_number,capacity').eq('status','active').order('plate_number'),
-    window.sb.from('uldts_routes').select('id,from_location,to_location').eq('status','active').order('from_location'),
+    window.sb.from('uldts_routes').select('id,from_location,to_location,fare').eq('status','active').order('from_location'),
     window.sb.from('uldts_drivers').select('id,full_name').eq('status','active').order('full_name')
   ]);
   mVehicles=vRes.data||[];mRoutes=rRes.data||[];mDrivers=dRes.data||[];
@@ -521,7 +522,7 @@ function pGoStep(n){
 
 async function showPassengerForm(){
   {
-    const{data}=await window.sb.from('uldts_routes').select('id,from_location,to_location').eq('status','active').order('from_location');
+    const{data}=await window.sb.from('uldts_routes').select('id,from_location,to_location,fare').eq('status','active').order('from_location');
     mRoutes=data||[];
   }
   if(mQueue.length===0){
@@ -537,6 +538,8 @@ async function showPassengerForm(){
   ['pGender','pEthnic','pPhone','pReason','pTripType','pTripsMonth','pPrefTime'].forEach(id=>{const el=document.getElementById(id);if(el)el.selectedIndex=0;});
   document.getElementById('pInsNone').checked=true;
   await loadInsurance();
+  /*_f9dep*/ var _dp=document.getElementById('pDeparture');if(_dp)_dp.value='eMalahleni';
+  var _rs=document.getElementById('pRoute');if(_rs)_rs.onchange=function(){var r=(typeof mRoutes!=='undefined'?mRoutes:[]).filter(function(x){return x.id===_rs.value})[0],fi=document.getElementById('pFare');if(r&&fi&&r.fare!=null&&r.fare!=='')fi.value=r.fare;};
   var _c=document.getElementById('pConsent');if(_c)_c.checked=false;
   document.getElementById('passengerModal').style.display='block';
 }
@@ -631,7 +634,7 @@ async function loadInsurance(){
   box.innerHTML='<div class="step-title" style="margin-top:.75rem"><i class="fas fa-shield-alt"></i> Travel insurance</div>'+row('pInsNone2','none',null,'No insurance','')+window.INSPKGS.map(function(p){return row('ins_'+p.code,p.code,p.price,p.name+' - R'+p.price+'/trip',p.benefits||'')}).join('');
 }
 async function loadRoutesPublic() {
-  const { data } = await window.sb.from('uldts_routes').select('id,from_location,to_location').eq('status','active').order('from_location');
+  const { data } = await window.sb.from('uldts_routes').select('id,from_location,to_location,fare').eq('status','active').order('from_location');
   mRoutes = data || [];
 }
 
