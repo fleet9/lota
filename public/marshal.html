@@ -467,7 +467,7 @@ function renderQueue(){
   ${sorted.length===0?`<div class="card p-6" style="text-align:center;padding:3rem;"><i class="fas fa-bus" style="font-size:2.5rem;color:rgba(255,255,255,0.1);display:block;margin-bottom:1rem;"></i><p style="color:var(--muted);font-size:0.9rem;">No taxis currently in queue</p></div>`:sorted.map((q,i)=>{
     const pct=Math.round((q.seats_filled/q.capacity)*100);const isNext=i===0;
     const barColor=pct>=90?'#ef4444':pct>=60?'#fbbf24':'#00d4b4';
-    return`<div class="card p-5 mb-4" style="${isNext?'border-color:rgba(0,212,180,0.3);box-shadow:0 0 0 1px rgba(0,212,180,0.1),0 8px 32px rgba(0,0,0,0.4);':''}margin-bottom:0.75rem;">
+    return`<div class="card p-5 mb-4" data-qid="${q.id}" style="${isNext?'border-color:rgba(0,212,180,0.3);box-shadow:0 0 0 1px rgba(0,212,180,0.1),0 8px 32px rgba(0,0,0,0.4);':''}margin-bottom:0.75rem;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem;">
         <div style="display:flex;align-items:center;gap:0.85rem;">
           ${isNext?`<span class="badge badge-teal">NEXT</span>`:`<span style="color:rgba(255,255,255,0.2);font-size:0.8rem;font-weight:700;">#${i+1}</span>`}
@@ -577,6 +577,7 @@ async function submitPassenger(){
   const submitBtn=document.querySelector('#pStep1 .btn-primary');
   if(submitBtn){submitBtn.disabled=true;submitBtn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Submitting...';}
 
+  const _ref=newPassengerRef();
   const{error:insertErr}=await window.sb.from('uldts_passengers').insert([{
     route_id:routeId,queue_id:taxi.id,route_label:routeLabel,
     age:parseInt(document.getElementById('pAge').value)||null,
@@ -595,7 +596,7 @@ async function submitPassenger(){
     passenger_cell:cell,
     next_of_kin_name:kinName,
     next_of_kin_cell:kinCell,
-    fare_price:fare,consent_given:true,consent_at:new Date().toISOString(),consent_version:'2026-10-v1'
+    fare_price:fare,reference:_ref,consent_given:true,consent_at:new Date().toISOString(),consent_version:'2026-10-v1'
   }]);
 
   if(insertErr){
@@ -615,7 +616,11 @@ async function submitPassenger(){
   document.getElementById('pSuccess').style.display='block';
   
   const pkgLabel=insPkg?((window.INSPKGS||[]).filter(function(p){return p.code===insPkg}).map(function(p){return p.name+' (R'+p.price+')'})[0]||insPkg):null;
+  window._lastSlip={ref:_ref,name:firstName+' '+surname,route:routeLabel,plate:taxi.plate_number,bay:taxi.bay_number||'',seat:newSeats,cap:taxi.capacity,at:new Date().toISOString()};
+  setTimeout(function(){var c=document.getElementById('autoPrint'),on=localStorage.getItem('uldts_autoprint')!=='0';if(c)c.checked=on;if(on)printSlip();},300);
   document.getElementById('pTaxiInfo').innerHTML=`
+    <div class="assignment-row"><span class="assignment-label">Reference</span><span class="assignment-highlight">${_ref}</span></div>
+    <div class="assignment-row" style="gap:.6rem;flex-wrap:wrap"><button class="btn-primary" style="width:auto;padding:.55rem 1rem;font-size:.85rem" onclick="printSlip()">Print slip</button><button class="btn-secondary" style="width:auto;padding:.55rem 1rem;font-size:.85rem" onclick="printList('${taxi.id}')">Print taxi list</button><label style="display:flex;gap:.4rem;align-items:center;text-transform:none;letter-spacing:0;font-size:.78rem;margin:0;cursor:pointer"><input type="checkbox" id="autoPrint" style="width:16px;height:16px" onchange="localStorage.setItem('uldts_autoprint',this.checked?'1':'0')"> Print slip automatically</label></div>
     <div class="assignment-row"><span class="assignment-label">Passenger</span><span class="assignment-value">${firstName} ${surname}</span></div>
     <div class="assignment-row"><span class="assignment-label">Taxi</span><span class="assignment-highlight">${taxi.plate_number}</span></div>
     ${taxi.bay_number?`<div class="assignment-row"><span class="assignment-label">Bay Number</span><span class="assignment-highlight">${taxi.bay_number}</span></div>`:''}
@@ -633,6 +638,40 @@ async function loadInsurance(){
   const row=function(id,val,price,title,sub){return '<label style="display:flex;gap:.6rem;align-items:flex-start;text-transform:none;letter-spacing:0;font-size:.95rem;font-weight:600;color:var(--ink);margin-bottom:.6rem;cursor:pointer"><input type="radio" name="insurancePkg" id="'+id+'" value="'+E(val)+'"'+(price!=null?' data-price="'+E(price)+'"':'')+(val==='none'?' checked':'')+' style="width:18px;height:18px;flex-shrink:0;margin-top:.15rem;accent-color:#f97316"><span>'+E(title)+(sub?'<span style="display:block;font-weight:400;font-size:.8rem;color:var(--muted)">'+E(sub)+'</span>':'')+'</span></label>';};
   box.innerHTML='<div class="step-title" style="margin-top:.75rem"><i class="fas fa-shield-alt"></i> Travel insurance</div>'+row('pInsNone2','none',null,'No insurance','')+window.INSPKGS.map(function(p){return row('ins_'+p.code,p.code,p.price,p.name+' - R'+p.price+'/trip',p.benefits||'')}).join('');
 }
+/*f9print*/
+function newPassengerRef(){var A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=new Uint8Array(8),s='';(window.crypto||window.msCrypto).getRandomValues(b);for(var i=0;i<8;i++)s+=A[b[i]%32];return 'ULD-'+s.slice(0,4)+'-'+s.slice(4)}
+function f9Esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+async function f9Rpc(fn,args){var tok=(typeof currentUser!=='undefined'&&currentUser&&currentUser.session_token)||null;var r=await window.sb.rpc(fn,Object.assign({p_token:tok},args));if(r.error){if(/session expired/i.test(r.error.message||'')){alert('Your session expired. Please sign in again.');if(typeof marshalLogout==='function')marshalLogout();}else alert('Error: '+r.error.message);return null}return r.data}
+function f9Print(html){
+  var f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(f);var d=f.contentWindow.document;d.open();d.write(html);d.close();
+  setTimeout(function(){try{f.contentWindow.focus();f.contentWindow.print()}catch(e){alert('Could not open the print dialog on this device.')}setTimeout(function(){f.remove()},90000)},350);
+}
+function f9Qr(text){return new Promise(function(res){
+  function make(){try{var q=qrcode(0,'M');q.addData(text);q.make();var n=q.getModuleCount(),c=4,m=2,s=(n+2*m)*c,svg=q.createSvgTag(c,m);if(svg.indexOf('viewBox')<0)svg=svg.replace('<svg','<svg viewBox="0 0 '+s+' '+s+'"');res(svg)}catch(e){res('')}}
+  if(window.qrcode)return make();
+  var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';sc.onload=make;sc.onerror=function(){res('')};document.head.appendChild(sc);setTimeout(function(){res('')},4000);
+})}
+async function printSlip(){
+  var s=window._lastSlip;if(!s)return;
+  var svg=await f9Qr(s.ref),when=new Date(s.at).toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'});
+  var rows=[['Name',s.name],['Route',s.route],['Taxi',s.plate+(s.bay?' (Bay '+s.bay+')':'')],['Seat',s.seat+' of '+s.cap],['Date',when]].map(function(r){return '<tr><td>'+r[0]+'</td><td><b>'+f9Esc(r[1])+'</b></td></tr>'}).join('');
+  f9Print('<!doctype html><html><head><meta charset="utf-8"><title>Passenger slip</title><style>@page{size:80mm auto;margin:3mm}body{font-family:Arial,Helvetica,sans-serif;width:72mm;margin:0 auto;text-align:center;color:#000}h1{font-size:20px;margin:2mm 0 0;letter-spacing:2px}.sub{font-size:12px}.ref{font-family:monospace;font-size:25px;font-weight:900;letter-spacing:1px;border:2px dashed #000;padding:3mm 1mm;margin:3mm 0}svg{width:32mm;height:32mm}table{width:100%;font-size:13px;text-align:left;border-collapse:collapse;margin-top:2mm}td{padding:1mm 0;vertical-align:top}td:first-child{width:18mm;color:#333}.s{font-size:11px;margin-top:3mm}</style></head><body><h1>ULDTS</h1><div class="sub">Passenger slip</div><div class="ref">'+f9Esc(s.ref)+'</div>'+svg+'<table>'+rows+'</table><div class="s">Show this slip to the marshal and driver before you board. Keep it until your trip ends.</div><div class="s">Powered by Sataxiconnect&copy;</div></body></html>');
+}
+async function printList(qid){
+  var d=await f9Rpc('marshal_taxi_list',{p_queue:qid});if(!d){return}
+  var t=d.taxi||{},P=d.passengers||[],done=P.filter(function(x){return x.boarded}).length;
+  var who=(typeof currentUser!=='undefined'&&currentUser&&(currentUser.full_name||currentUser.username))||'';
+  var rows=P.map(function(p,i){return '<tr><td>'+(i+1)+'</td><td class="m">'+f9Esc(p.ref||'-')+'</td><td>'+f9Esc(p.name)+'</td><td>'+f9Esc(p.source)+'</td><td>'+f9Esc(p.note||'')+'</td><td class="c"><span class="bx">'+(p.boarded?'&#10003;':'')+'</span></td></tr>'}).join('')||'<tr><td colspan="6" style="text-align:center;padding:8mm">No passengers registered for this taxi yet</td></tr>';
+  f9Print('<!doctype html><html><head><meta charset="utf-8"><title>Passenger list</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:13px}h1{font-size:22px;margin:0}.h{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #000;padding-bottom:3mm;margin-bottom:4mm}.k td{padding:1mm 4mm 1mm 0}.k td:nth-child(odd){color:#444}table.l{width:100%;border-collapse:collapse}table.l th{background:#eee;text-align:left;padding:2.5mm 2mm;border:1px solid #999;font-size:12px}table.l td{padding:2.5mm 2mm;border:1px solid #999}.m{font-family:monospace;font-weight:700}.c{text-align:center;width:16mm}.bx{display:inline-block;width:5mm;height:5mm;border:1.5px solid #000;line-height:5mm;font-weight:900}.sg{display:flex;gap:12mm;margin-top:14mm}.sg div{flex:1;border-top:1px solid #000;padding-top:1.5mm;font-size:12px}.f{margin-top:6mm;font-size:11px;color:#444}tr{page-break-inside:avoid}</style></head><body><div class="h"><div><h1>ULDTS Passenger list</h1><div>Printed '+f9Esc(new Date().toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'}))+(who?' by '+f9Esc(who):'')+'</div></div><div style="text-align:right"><b>'+P.length+'</b> of '+f9Esc(t.capacity||'')+' seats &bull; <b>'+done+'</b> boarded</div></div><table class="k"><tr><td>Taxi</td><td><b>'+f9Esc(t.plate)+'</b></td><td>Route</td><td><b>'+f9Esc(t.route)+'</b></td></tr><tr><td>Driver</td><td><b>'+f9Esc(t.driver||'-')+'</b></td><td>Bay</td><td><b>'+f9Esc(t.bay||'-')+'</b></td></tr></table><br><table class="l"><tr><th>#</th><th>Reference</th><th>Passenger</th><th>Type</th><th>Pay</th><th class="c">Boarded</th></tr>'+rows+'</table><div class="sg"><div>Marshal signature</div><div>Driver signature</div></div><div class="f">This list contains personal information. It is for the driver for this trip only. Powered by Sataxiconnect&copy;</div></body></html>');
+}
+function addPrintBtns(){document.querySelectorAll('#queueArea .card[data-qid]').forEach(function(c){if(c.querySelector('.pl-btn'))return;var b=document.createElement('button');b.className='btn-secondary pl-btn';b.style.cssText='width:100%;margin-top:.6rem;padding:.6rem;font-size:.85rem';b.innerHTML='<i class="fas fa-print"></i> Print passenger list';b.onclick=function(){printList(c.getAttribute('data-qid'))};c.appendChild(b)})}
+function boardBox(){
+  var area=document.getElementById('bookingsArea');if(!area||typeof mbCheck==='function'||document.getElementById('f9Board'))return;
+  area.insertAdjacentHTML('beforebegin','<div id="f9Board" class="card" style="padding:1rem;margin:1.5rem 0 .75rem"><p style="font-weight:700;margin-bottom:.5rem">Boarding check</p><div style="display:flex;gap:.5rem"><input id="f9BoardRef" placeholder="Reference from the slip" style="text-transform:uppercase"><button class="btn-primary" style="width:auto;padding:.5rem 1rem" onclick="f9BoardGo()">Check</button></div></div>');
+}
+async function f9BoardGo(){var i=document.getElementById('f9BoardRef'),ref=i.value.trim();if(!ref)return;var r=await f9Rpc('marshal_checkin',{p_ref:ref,p_on:true,p_confirm_unpaid:false});if(!r)return;if(r.needs_confirm){if(confirm((r.name||'This booking')+' has NOT paid. Check in anyway?'))r=await f9Rpc('marshal_checkin',{p_ref:ref,p_on:true,p_confirm_unpaid:true});else return}if(!r||!r.ok){alert((r&&r.error)||'Reference not found');return}alert((r.already?'Already checked in: ':'Checked in: ')+(r.name||ref));i.value=''}
+(function(){var _rq=renderQueue;renderQueue=function(){_rq.apply(this,arguments);addPrintBtns();boardBox()}})();
 async function loadRoutesPublic() {
   const { data } = await window.sb.from('uldts_routes').select('id,from_location,to_location,fare').eq('status','active').order('from_location');
   mRoutes = data || [];
